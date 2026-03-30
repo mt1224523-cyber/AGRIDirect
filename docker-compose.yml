@@ -1,0 +1,42 @@
+version: '3.9'
+
+services:
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: agridirect-api
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=file:./prod.db
+      - NODE_ENV=production
+      - PORT=3002
+      - CORS_ORIGIN=http://localhost:3000
+      - ADMIN_SECRET_KEY=${ADMIN_SECRET_KEY:-agrid-admin-secret-2024}
+      - MERCHANT_PHONE=${MERCHANT_PHONE:-+2250707840989}
+    ports:
+      - '3002:3002'
+    volumes:
+      - api_data:/app/prisma
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3002/api/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: agridirect-web
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=http://localhost:3002
+    depends_on:
+      - api
+
+volumes:
+  api_data:

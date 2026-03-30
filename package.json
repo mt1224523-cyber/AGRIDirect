@@ -1,0 +1,39 @@
+{
+  "name": "agridirect",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "api",
+    "web",
+    "mobile"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=api",
+    "dev:web": "npm run dev --workspace=web",
+    "dev:mobile": "npm run start --workspace=mobile",
+    "dev": "concurrently \"npm run dev:api\" \"npm run dev:web\"",
+    "build": "npm run build --workspace=web && npm run build --workspace=api",
+    "lint": "npm run lint --workspaces",
+    "db:migrate": "npm run db:migrate --workspace=api",
+    "db:push": "npm run db:push --workspace=api",
+    "db:studio": "npm run db:studio --workspace=api"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "dependencies": {
+    "@babel/core": "^7.29.0",
+    "@babel/generator": "^7.29.1",
+    "@babel/helper-validator-identifier": "^7.28.5",
+    "@babel/parser": "^7.29.2",
+    "@babel/traverse": "^7.29.0",
+    "@babel/types": "^7.29.0",
+    "@expo/spawn-async": "^1.7.2",
+    "json5": "^2.2.3",
+    "resolve-pkg-maps": "^1.0.0",
+    "ret": "^0.5.0",
+    "uuid": "^13.0.0",
+    "whatwg-url": "^16.0.1",
+    "wonka": "^6.3.6"
+  }
+}

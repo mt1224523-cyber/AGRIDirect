@@ -1,0 +1,215 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String
+  phone     String?
+  address   String?
+  role      String   @default("BUYER")
+  notifyEmail Boolean @default(true)
+  notifySms   Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  products  Product[]
+  orders    Order[]
+  cartItems CartItem[]
+  carrier   Carrier?
+  notifications Notification[]
+  subscription  Subscription?
+  paymentTransactions PaymentTransaction[]
+
+  @@map("users")
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  image       String?
+  
+  products    Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  name        String
+  description String
+  price       Float
+  unit        String    @default("kg")
+  stock       Int       @default(0)
+  image       String?
+  isActive    Boolean   @default(true)
+  
+  sellerId    String
+  seller      User      @relation(fields: [sellerId], references: [id])
+  
+  categoryId  String
+  category    Category  @relation(fields: [categoryId], references: [id])
+  
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+
+  @@map("products")
+}
+
+model Order {
+  id          String   @id @default(cuid())
+  status      String   @default("PENDING")
+  total       Float
+  subtotal    Float
+  shippingCost Float    @default(0)
+  shippingAddress String?
+  notes       String?
+  trackingNumber String?
+  carrierId   String?
+  carrier     Carrier? @relation(fields: [carrierId], references: [id])
+  
+  buyerId     String
+  buyer       User     @relation(fields: [buyerId], references: [id])
+  
+  deliveryProof String?
+  deliveryNotes String?
+  
+  items       OrderItem[]
+  statusHistory OrderStatusHistory[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("orders")
+}
+
+model OrderStatusHistory {
+  id        String   @id @default(cuid())
+  status    String
+  note      String?
+  
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id])
+  
+  createdAt DateTime @default(now())
+
+  @@map("order_status_history")
+}
+
+model Carrier {
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique
+  phone       String?
+  email       String?
+  baseFee     Float    @default(0)
+  feePerKm    Float    @default(0)
+  maxDistance Int      @default(50)
+  isActive    Boolean  @default(true)
+  isValidated Boolean  @default(false)
+  userId      String?  @unique
+  user        User?    @relation(fields: [userId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  orders      Order[]
+
+  @@map("carriers")
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  quantity  Int
+  price     Float
+  
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id])
+  
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+model CartItem {
+  id        String  @id @default(cuid())
+  quantity  Int     @default(1)
+  
+  userId    String
+  user      User    @relation(fields: [userId], references: [id])
+  
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@unique([userId, productId])
+  @@map("cart_items")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  data      String?
+  
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}
+
+model Subscription {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id])
+  plan          String   @default("FREE")
+  paymentMethod String?
+  paymentToken  String?
+  paymentRef    String?
+  amount        Float    @default(0)
+  currency      String   @default("XOF")
+  status        String   @default("INACTIVE")
+  startsAt      DateTime @default(now())
+  expiresAt     DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("subscriptions")
+}
+
+model PaymentTransaction {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  type          String
+  provider      String
+  amount        Float
+  currency      String   @default("XOF")
+  status        String   @default("PENDING")
+  providerRef   String?
+  merchantRef   String?
+  customerRef   String?
+  merchantPhone String?
+  otpCode       String?
+  checkoutUrl   String?
+  callbackData  String?
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("payment_transactions")
+}
