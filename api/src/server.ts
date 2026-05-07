@@ -1,6 +1,20 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { PrismaClient } from '@prisma/client';
+import { randomBytes, pbkdf2Sync } from 'crypto';
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const hash = pbkdf2Sync(password, salt, 100000, 64, 'sha512').toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(password: string, stored: string): boolean {
+  const [salt, hash] = stored.split(':');
+  if (!salt || !hash) return false;
+  const newHash = pbkdf2Sync(password, salt, 100000, 64, 'sha512').toString('hex');
+  return hash === newHash;
+}
 
 const prisma = new PrismaClient();
 
@@ -130,28 +144,30 @@ fastify.post('/api/auth/register', async (request) => {
   }
   
   const user = await prisma.user.create({
-    data: { email, password, name, role: userRole, phone, address },
+    data: { email, password: hashPassword(password), name, role: userRole, phone, address },
   });
   
   if (userRole === 'CARRIER') {
-    const carrierName = name || email.split('@')[0];
-    const carrierCode = `CAR-${Date.now().toString(36).toUpperCase()}`;
-    await prisma.carrier.create({
-      data: { 
-        name: carrierName, 
-        code: carrierCode, 
-        phone: phone, 
-        email: email, 
-        userId: user.id,
-        isValidated: false,
-        isActive: true,
-      },
-    });
-  } else if (userRole === 'CARRIER' && carrierId) {
-    await prisma.carrier.update({
-      where: { id: carrierId },
-      data: { userId: user.id },
-    });
+    if (carrierId) {
+      await prisma.carrier.update({
+        where: { id: carrierId },
+        data: { userId: user.id },
+      });
+    } else {
+      const carrierName = name || email.split('@')[0];
+      const carrierCode = `CAR-${Date.now().toString(36).toUpperCase()}`;
+      await prisma.carrier.create({
+        data: {
+          name: carrierName,
+          code: carrierCode,
+          phone: phone,
+          email: email,
+          userId: user.id,
+          isValidated: false,
+          isActive: true,
+        },
+      });
+    }
   }
   
   return { id: user.id, email: user.email, name: user.name, role: user.role };
@@ -161,7 +177,7 @@ fastify.post('/api/auth/login', async (request) => {
   const { email, password } = request.body as any;
   
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user || user.password !== password) {
+  if (!user || !verifyPassword(password, user.password)) {
     throw { statusCode: 401, message: 'Identifiants invalides' };
   }
   
@@ -718,7 +734,7 @@ fastify.post('/api/setup/admin', async (request) => {
   const { email, password, name } = request.body as any;
   const adminKey = request.headers['x-admin-key'];
   
-  if (adminKey !== process.env.ADMIN_SECRET_KEY && adminKey !== 'agrid-admin-secret-2024') {
+  if (!process.env.ADMIN_SECRET_KEY || adminKey !== process.env.ADMIN_SECRET_KEY) {
     return { error: 'Clé admin invalide' };
   }
   
@@ -734,7 +750,7 @@ fastify.post('/api/setup/admin', async (request) => {
   const user = await prisma.user.create({
     data: {
       email,
-      password,
+      password: hashPassword(password),
       name: name || 'Administrateur',
       role: 'ADMIN',
     },
@@ -1102,14 +1118,14 @@ const start = async () => {
     let seller = await prisma.user.findFirst({ where: { role: 'SELLER' } });
     if (!seller) {
       seller = await prisma.user.create({
-        data: { email: 'fermier@agridirect.fr', password: 'test123', name: 'Ferme du Soleil', role: 'SELLER', address: '123 chemin des champs', phone: '0601020304' },
+        data: { email: 'fermier@agridirect.fr', password: hashPassword('test123'), name: 'Ferme du Soleil', role: 'SELLER', address: '123 chemin des champs', phone: '0601020304' },
       });
     }
     
     let cooperative = await prisma.user.findFirst({ where: { role: 'COOPERATIVE' } });
     if (!cooperative) {
       cooperative = await prisma.user.create({
-        data: { email: 'coop@cagridirect.fr', password: 'test123', name: 'Coopérative Agricole du Sahel', role: 'COOPERATIVE', address: 'Avenue de la Paix, Bamako', phone: '+223 76 12 34 56' },
+        data: { email: 'coop@cagridirect.fr', password: hashPassword('test123'), name: 'Coopérative Agricole du Sahel', role: 'COOPERATIVE', address: 'Avenue de la Paix, Bamako', phone: '+223 76 12 34 56' },
       });
     }
     
@@ -1117,11 +1133,11 @@ const start = async () => {
     if (carrierCount === 0) {
       await prisma.carrier.createMany({
         data: [
-          { name: 'DHL Express', code: 'DHL', phone: '+225 07 00 00 00 00', email: 'contact@dhl-ci.com', baseFee: 5000, feePerKg: 100, isValidated: true },
-          { name: 'UPS', code: 'UPS', phone: '+225 07 00 00 00 00', email: 'contact@ups-ci.com', baseFee: 4500, feePerKg: 90, isValidated: true },
-          { name: 'FedEx', code: 'FEDEX', phone: '+225 07 00 00 00 00', email: 'contact@fedex-ci.com', baseFee: 5500, feePerKg: 110, isValidated: true },
-          { name: 'Transport Local', code: 'LOCAL', phone: '+225 07 00 00 00 00', email: 'contact@transportlocal.ci', baseFee: 2000, feePerKg: 50, isValidated: true },
-          { name: 'Chronopost', code: 'CHRONO', phone: '+225 07 00 00 00 00', email: 'contact@chronopost.ci', baseFee: 3500, feePerKg: 75, isValidated: true },
+          { name: 'DHL Express', code: 'DHL', phone: '+225 07 00 00 00 00', email: 'contact@dhl-ci.com', baseFee: 5000, feePerKm: 100, isValidated: true },
+          { name: 'UPS', code: 'UPS', phone: '+225 07 00 00 00 00', email: 'contact@ups-ci.com', baseFee: 4500, feePerKm: 90, isValidated: true },
+          { name: 'FedEx', code: 'FEDEX', phone: '+225 07 00 00 00 00', email: 'contact@fedex-ci.com', baseFee: 5500, feePerKm: 110, isValidated: true },
+          { name: 'Transport Local', code: 'LOCAL', phone: '+225 07 00 00 00 00', email: 'contact@transportlocal.ci', baseFee: 2000, feePerKm: 50, isValidated: true },
+          { name: 'Chronopost', code: 'CHRONO', phone: '+225 07 00 00 00 00', email: 'contact@chronopost.ci', baseFee: 3500, feePerKm: 75, isValidated: true },
         ],
       });
     } else {
@@ -1134,7 +1150,7 @@ const start = async () => {
     let carrierUser = await prisma.user.findFirst({ where: { role: 'CARRIER' } });
     if (!carrierUser) {
       carrierUser = await prisma.user.create({
-        data: { email: 'livreur@agridirect.fr', password: 'test123', name: 'Transport Local', role: 'CARRIER', phone: '+225 07 00 00 00 00', address: 'Rue du Transport, Abidjan' },
+        data: { email: 'livreur@agridirect.fr', password: hashPassword('test123'), name: 'Transport Local', role: 'CARRIER', phone: '+225 07 00 00 00 00', address: 'Rue du Transport, Abidjan' },
       });
       const transportLocal = await prisma.carrier.findFirst({ where: { code: 'LOCAL' } });
       if (transportLocal) {
